@@ -60,6 +60,7 @@ describe("account tools", () => {
     for (const [tool, args] of [
       ["whoami", {}],
       ["list_my_library", {}],
+      ["list_my_filaments", {}],
       ["download_model", { model: 40146 }],
       ["like_model", { model: 40146 }],
       ["post_comment", { model: 40146, text: "hi", user_confirmed: true }],
@@ -154,6 +155,97 @@ describe("list_my_models", () => {
 
     const profiles = await s.call("list_my_models", { kind: "print_profiles" });
     expect(profiles.structured?.profiles[0]).toMatchObject({ profile_id: 555 });
+  });
+});
+
+describe("list_my_filaments", () => {
+  const path = "/design-user-service/my/filament/v2";
+  const spool = {
+    id: 21,
+    filamentType: "PLA",
+    filamentVendor: "Sample",
+    filamentName: "Dual\nSilk",
+    colors: ["#987654", "#12345680"],
+    netWeight: 310,
+    totalNetWeight: 750,
+    inPrinter: true,
+    depleted: false,
+    RFID: "private-tag",
+    amsSn: "private-ams",
+    devId: "private-id",
+    note: "private-note",
+    deviceName: "private-name",
+  };
+
+  it("uses an authenticated GET and returns only spool data, without caching it", async () => {
+    const a = api((r) => (r.path === path ? json({ hits: [spool] }) : undefined));
+    const s = await start(a);
+    const res = await s.call("list_my_filaments");
+    expect(res.structured?.spools).toEqual([
+      {
+        material: "PLA",
+        vendor: "Sample",
+        name: "Dual Silk",
+        colors: spool.colors,
+        remaining_g: 310,
+        capacity_g: 750,
+        in_printer: true,
+        depleted: false,
+      },
+    ]);
+    expect(res.text).toContain("310 g remaining");
+    expect(JSON.stringify(res)).not.toContain("private-");
+    await s.call("list_my_filaments");
+    expect(a.calls).toHaveLength(2);
+    for (const c of a.calls) expect(c).toMatchObject({ method: "GET", path, auth: `Bearer ${TOKEN}` });
+  });
+
+  it("filters before local paging when cloud paging is ignored, preserving zero and unknown values", async () => {
+    const hits = [
+      spool,
+      { id: 22, category: "PLA", inPrinter: false },
+      { id: 23, filamentType: "PETG" },
+      { id: 24, filamentType: "PLA", inPrinter: false, color: "#ABCDEF", netWeight: 0, depleted: true },
+    ];
+    const s = await start(api(() => json({ hits })));
+    const args = { material: "pla", in_printer: false, limit: 1 };
+    const first = await s.call("list_my_filaments", args);
+    expect(first.structured).toMatchObject({ total: 2, next_offset: 1, spools: [{ remaining_g: null }] });
+    const last = await s.call("list_my_filaments", { ...args, offset: 1 });
+    expect(last.structured).toMatchObject({
+      total: 2,
+      next_offset: null,
+      spools: [{ remaining_g: 0, depleted: true, colors: ["#ABCDEF"] }],
+    });
+  });
+
+  it("reads additional cloud pages only for an explicit total", async () => {
+    const a = api((r) => json({ total: 2, hits: [{ ...spool, id: r.query.get("offset") }] }));
+    const s = await start(a);
+    const result = await s.call("list_my_filaments");
+    expect(result.structured?.total).toBe(2);
+    expect(a.calls.map((c) => c.query.get("offset"))).toEqual(["0", "1"]);
+  });
+
+  it("reports an empty inventory without inventing a next page", async () => {
+    const s = await start(api(() => json({ hits: [] })));
+    expect((await s.call("list_my_filaments")).structured).toMatchObject({
+      total: 0,
+      next_offset: null,
+      spools: [],
+    });
+  });
+
+  it("fails safely on malformed data or a repeated cloud page", async () => {
+    let repeated = false;
+    const a = api(() => json(repeated ? { hits: [spool], total: 2 } : { unexpected: "private-value" }));
+    const s = await start(a);
+    const bad = await s.call("list_my_filaments");
+    expect(bad.isError).toBe(true);
+    expect(bad.text).not.toContain("private-value");
+    repeated = true;
+    expect((await s.call("list_my_filaments")).isError).toBe(true);
+    expect(a.calls).toHaveLength(3);
   });
 });
 

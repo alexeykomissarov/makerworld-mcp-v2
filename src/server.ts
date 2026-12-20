@@ -11,6 +11,7 @@ import { registerAccountTools } from "./tools/account.js";
 import { registerCommunityTools } from "./tools/community.js";
 import { registerDiscoveryTools } from "./tools/discovery.js";
 import { registerDownloadTools } from "./tools/downloads.js";
+import { registerFilamentTools } from "./tools/filaments.js";
 import { registerLibraryTools } from "./tools/library.js";
 import { registerModelTools } from "./tools/models.js";
 import { conformOutput, outputSchemaFor } from "./tools/output.js";
@@ -27,6 +28,8 @@ Workflow
 2. A model has model files (STL/STEP/3MF from the creator) and print profiles: sliced 3MF projects for one printer, uploaded by the creator or by other users. Compare profiles by rating, downloads, print time and filament; get_print_profile shows one in depth.
 3. Looking at a model: get_model with include_image.
 4. Licenses: name the license when a model is meant for more than personal printing. NC forbids commercial use, ND forbids remixes, 'Standard Digital File License' allows personal use only.
+
+5. For questions about the user’s own spools, call list_my_filaments. Treat weights and printer status as cloud records that may be stale.
 
 Calls: MakerWorld limits requests per IP address. One well-filtered search beats many; page only when needed. After a rate-limit error, wait a minute.
 
@@ -114,6 +117,7 @@ export async function createServer(deps: ServerDeps, reqCtx: McpRequestContext):
     );
   }) as typeof server.registerTool;
 
+  registerFilamentTools(env);
   registerDiscoveryTools(env);
   registerModelTools(env);
   registerUserTools(env);

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const REPO_URL = "https://github.com/JohnnyTheTank/makerworld-mpc-v2";
+export const REPO_URL = "https://github.com/alexeykomissarov/makerworld-mcp-v2";
 
 export interface Config {
   /** Bambu Lab account token from `MAKERWORLD_TOKEN`. It stays on the user's computer. */

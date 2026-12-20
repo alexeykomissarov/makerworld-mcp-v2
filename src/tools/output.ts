@@ -95,6 +95,24 @@ export const OUTPUT_SHAPES = {
   whoami: { user: anyObject.optional(), account: anyObject.optional(), message },
   // The account lists return the same model objects as search_models; their fields are declared there.
   list_my_models: { ...accountPage, profiles: z.array(anyObject).optional() },
+  list_my_filaments: {
+    ...page,
+    spools: z
+      .array(
+        z.object({
+          vendor: text,
+          material: text,
+          name: text,
+          colors: z.array(z.string()),
+          remaining_g: count,
+          capacity_g: count,
+          in_printer: z.boolean().nullish(),
+          depleted: z.boolean().nullish(),
+        }),
+      )
+      .optional(),
+    message,
+  },
   list_my_library: {
     ...accountPage,
     collections: z.array(anyObject).optional(),

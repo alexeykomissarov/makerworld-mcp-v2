@@ -713,6 +713,12 @@ export class MakerWorldClient {
   myProfile(signal?: AbortSignal) {
     return this.mine<MyProfile>("/design-user-service/my/profile", { signal });
   }
+  myFilaments(offset: number, signal?: AbortSignal) {
+    return this.mine<unknown>("/design-user-service/my/filament/v2", {
+      query: { offset, limit: 100 },
+      signal,
+    });
+  }
   myLikes(p: PageParams, signal?: AbortSignal) {
     return this.mine<Page<DesignHit>>("/design-service/my/design/like", { query: this.page(p), signal });
   }
