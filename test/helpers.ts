@@ -199,6 +199,7 @@ export type Elicit = (message: string) => {
 };
 
 export interface ConnectOptions {
+  vps?: boolean;
   env?: Record<string, string>;
   /** Bambu Lab token of the fake account; undefined = anonymous. */
   token?: string;
@@ -219,7 +220,10 @@ export async function connect(api: FakeApi | null, opts: ConnectOptions = {}) {
   const throttle = new Throttle({ minIntervalMs: opts.throttleMs ?? 0 });
   const cache = new ResponseCache();
   const handler = createMcpHandler((ctx) =>
-    createServer({ config, tokenFor: () => opts.token, fetch: api?.fetch, throttle, cache }, ctx),
+    createServer(
+      { vps: opts.vps, config, tokenFor: () => opts.token, fetch: api?.fetch, throttle, cache },
+      ctx,
+    ),
   );
   const transport = new StreamableHTTPClientTransport(new URL("http://test.local/mcp"), {
     fetch: (url, init) => handler.fetch(new Request(url, init)),

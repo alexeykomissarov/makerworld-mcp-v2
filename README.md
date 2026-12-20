@@ -1,3 +1,5 @@
+> This fork includes a [single-account Streamable HTTP build for a VPS](VPS.md).
+
 > **Fork of [MakerWorld MCP V2](https://github.com/JohnnyTheTank/makerworld-mpc-v2).**
 > This fork adds `list_my_filaments` for the signed-in Bambu Lab Filament Manager inventory.
 > Build from this checkout with `npm ci && npm run build` and run `node dist/index.js`.

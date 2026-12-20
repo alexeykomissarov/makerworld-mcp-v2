@@ -1,0 +1,17 @@
+FROM node:24-alpine AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+COPY src/ src/
+COPY scripts/build-vps.mjs scripts/
+RUN npm run build:vps
+
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json LICENSE ./
+COPY --from=build /src/dist/ ./dist/
+RUN mkdir -m 700 /data /downloads && chown node:node /data /downloads
+ENV MW_CONFIG_DIR=/data MW_DOWNLOAD_DIR=/downloads
+USER node
+EXPOSE 8000
+CMD ["node", "dist/http.js"]

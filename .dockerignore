@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!LICENSE
+!src/
+!scripts/
+scripts/*
+!scripts/build-vps.mjs

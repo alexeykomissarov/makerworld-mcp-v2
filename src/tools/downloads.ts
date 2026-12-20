@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
-import { copyFile, link, mkdir, rename, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, rename, rm, statfs } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -228,7 +228,7 @@ export async function saveDownload(
   }
 }
 
-export function registerDownloadTools(env: ToolEnv) {
+export function registerDownloadTools(env: ToolEnv, vps = false) {
   const { server, config } = env;
 
   server.registerTool(
@@ -236,7 +236,10 @@ export function registerDownloadTools(env: ToolEnv) {
     {
       title: "Download model",
       description:
-        "MakerWorld: download a file of a model to this computer and return its path. Without file: the 3MF of a print profile (profile_id, default: the model's default profile), ready to open in Bambu Studio or OrcaSlicer. With file: one of the creator's model files (STL, STEP, …) by its name from get_model. Counts as a download on MakerWorld. Needs the signed-in account.",
+        (vps
+          ? `MakerWorld: download a file of a model to ${config.downloadDir} on the VPS and return its server path. `
+          : "MakerWorld: download a file of a model to this computer and return its path. ") +
+        "Without file: the 3MF of a print profile (profile_id, default: the model's default profile), ready to open in Bambu Studio or OrcaSlicer. With file: one of the creator's model files (STL, STEP, …) by its name from get_model. Counts as a download on MakerWorld. Needs the signed-in account.",
       inputSchema: toolInput(
         z.object({
           model: modelRef,
@@ -269,6 +272,11 @@ export function registerDownloadTools(env: ToolEnv) {
       const c = requireAccount(env.client());
       const signal = ctx.mcpReq.signal;
       const id = parseModelId(a.model);
+      if (vps) {
+        const { bavail, bsize } = await statfs(config.downloadDir);
+        if (bavail * bsize < config.maxDownloadBytes + 512 * 1024 * 1024)
+          throw new InputError("Low disk space on the VPS. Free space in the download directory first.");
+      }
       const design = await c.design(id, signal);
       const title = design.title?.trim() || `model ${id}`;
 
