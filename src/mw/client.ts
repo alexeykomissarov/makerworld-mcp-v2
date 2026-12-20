@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 import { sleep, withTimeout } from "../lib/abort.js";
 import { TtlCache } from "../lib/cache.js";
+import { type Reports, readReports } from "./telemetry.js";
 import type {
   CategoryNode,
   CollectionHit,
@@ -379,12 +380,14 @@ export class MakerWorldClient {
   /** "anon", or an HMAC keyed with the token: what an account fetched is never served to another. */
   readonly cacheScope: string;
   private readonly token: string | undefined;
+  private readonly cloudTelemetry: boolean;
   private readonly retries: number;
   private readonly userAgent: string;
   private readonly throttle: Throttle;
   private readonly cache: ResponseCache;
 
   constructor(opts: MakerWorldClientOptions = {}) {
+    this.cloudTelemetry = !opts.fetch;
     this.token = opts.token?.trim() || undefined;
     this.authenticated = !!this.token;
     this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
@@ -712,6 +715,17 @@ export class MakerWorldClient {
 
   myProfile(signal?: AbortSignal) {
     return this.mine<MyProfile>("/design-user-service/my/profile", { signal });
+  }
+  boundPrinters(signal: AbortSignal) {
+    return this.mine<unknown>("/iot-service/api/user/bind", { signal });
+  }
+  async printerReports(ids: string[], signal: AbortSignal): Promise<Reports> {
+    // Never use credentials from custom API endpoints or injected test clients on the real broker.
+    if (!ids.length || this.baseUrl !== DEFAULT_BASE_URL || !this.token || !this.cloudTelemetry)
+      return new Map();
+    const { uid } = await this.myProfile(signal);
+    if (!uid) return new Map();
+    return readReports(this.cacheScope, Number(uid), this.token, ids, signal);
   }
   myFilaments(offset: number, signal?: AbortSignal) {
     return this.mine<unknown>("/design-user-service/my/filament/v2", {

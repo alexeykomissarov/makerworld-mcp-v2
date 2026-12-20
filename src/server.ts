@@ -15,6 +15,7 @@ import { registerFilamentTools } from "./tools/filaments.js";
 import { registerLibraryTools } from "./tools/library.js";
 import { registerModelTools } from "./tools/models.js";
 import { conformOutput, outputSchemaFor } from "./tools/output.js";
+import { registerPrinters } from "./tools/printers.js";
 import { registerPublishTools } from "./tools/publish.js";
 import { registerRecommendations } from "./tools/recommendations.js";
 import { registerUserTools } from "./tools/users.js";
@@ -29,8 +30,8 @@ Workflow
 2. A model has model files (STL/STEP/3MF from the creator) and print profiles: sliced 3MF projects for one printer, uploaded by the creator or by other users. Compare profiles by rating, downloads, print time and filament; get_print_profile shows one in depth.
 3. Looking at a model: get_model with include_image.
 4. Licenses: name the license when a model is meant for more than personal printing. NC forbids commercial use, ND forbids remixes, 'Standard Digital File License' allows personal use only.
-5. For questions about the user’s own spools, call list_my_filaments. Treat weights and printer status as cloud records that may be stale.
-6. For signed-in model recommendations use recommend_models first. Use query for a topic, model_ids for specific designs. Report the chosen profile, spool colors, substitutions and grams. Each option assumes a separate print. If signed out, offer public search.
+5. Use list_my_filaments for stock and list_my_printers for printers, nozzles and AMS. Records may be stale. Never describe configured equipment as installed.
+6. For signed-in recommendations call recommend_models first. Report printer, nozzle, profile, loaded slots, spool colors, substitutions and grams. Each option assumes a separate print. If signed out, offer public search.
 
 Calls: MakerWorld limits requests per IP address. One well-filtered search beats many; page only when needed. After a rate-limit error, wait a minute.
 
@@ -118,6 +119,7 @@ export async function createServer(deps: ServerDeps, reqCtx: McpRequestContext):
     );
   }) as typeof server.registerTool;
 
+  registerPrinters(env);
   registerRecommendations(env);
   registerFilamentTools(env);
   registerDiscoveryTools(env);

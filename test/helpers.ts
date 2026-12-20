@@ -100,11 +100,14 @@ export const SIGNED_URL =
  */
 export const accountRoutes: Route[] = [
   ({ method, path, headers, query }) => {
-    const mine = /\/my\/|\/rating\/my$|\/f3mf$|\/design\/\d+\/model$/.test(path);
+    const mine =
+      path === "/iot-service/api/user/bind" ||
+      /\/my\/|\/rating\/my$|\/f3mf$|\/design\/\d+\/model$/.test(path);
     if (!mine) return undefined;
     if (headers.get("authorization") !== `Bearer ${account.TOKEN}`)
       return json({ code: 401, error: "Please log in to continue." }, 401);
     if (method !== "GET") return undefined;
+    if (path === "/iot-service/api/user/bind") return json({ devices: [] });
     if (path === "/design-user-service/my/profile") return json(account.myProfile);
     if (path === "/user-service/my/message/count") return json(account.messageCount);
     if (path === "/design-service/my/design/like") return json(account.likes);

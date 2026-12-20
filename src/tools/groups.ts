@@ -39,6 +39,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
       "list_my_models",
       "list_my_library",
       "list_my_filaments",
+      "list_my_printers",
       "recommend_models",
       "download_model",
     ],

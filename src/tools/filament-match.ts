@@ -7,7 +7,13 @@ export function colorMatch(distance: number) {
 }
 
 export type ColorMode = "exact" | "close" | "any";
-export type AvailableSpool = Spool & { remaining_g: number; material: string; spool_number: number };
+export type AvailableSpool = Spool & {
+  remaining_g: number;
+  material: string;
+  spool_number: number;
+  slot?: string;
+  weight_source?: string;
+};
 
 export function availableSpools(inventory: Spool[], material?: string, loadedOnly = false) {
   return inventory
@@ -158,12 +164,14 @@ export function matchFilaments(
       profile_color: n.color,
       used_g: n.grams,
       required_g: required[i]!,
-      spool_number: s.spool_number,
+      spool_number: s.spool_number || null,
       spool_name: s.name,
       spool_vendor: s.vendor,
       spool_colors: s.colors,
       remaining_g: s.remaining_g,
       in_printer: s.in_printer,
+      slot: s.slot,
+      weight_source: s.weight_source,
       match: colorMatch(d),
     };
   });

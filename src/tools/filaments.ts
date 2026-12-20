@@ -17,6 +17,9 @@ const spool = z.object({
   color: z.string().nullish(),
   netWeight: z.number().nullish(),
   totalNetWeight: z.number().nullish(),
+  devId: z.string().nullish(),
+  amsId: z.union([z.number(), z.string()]).nullish(),
+  slotId: z.union([z.number(), z.string()]).nullish(),
   inPrinter: z.boolean().nullish(),
   depleted: z.boolean().nullish(),
 });
@@ -40,7 +43,8 @@ export type Spool = ReturnType<typeof summary>;
 
 // The cloud can ignore limit/offset and return the entire inventory without a total.
 // Only request another page if the service explicitly reports more rows.
-export async function readInventory(client: MakerWorldClient, signal: AbortSignal) {
+export type Mounts = Map<number, { device: string; ams: string; slot: string }>;
+export async function readInventory(client: MakerWorldClient, signal: AbortSignal, mounts?: Mounts) {
   const rows: Spool[] = [];
   const seen = new Set<string>();
   for (let page = 0; page < 20; page++) {
@@ -55,6 +59,12 @@ export async function readInventory(client: MakerWorldClient, signal: AbortSigna
         seen.add(id);
       }
       rows.push(summary(hit));
+      if (hit.inPrinter && hit.devId)
+        mounts?.set(rows.length, {
+          device: hit.devId,
+          ams: String(hit.amsId ?? ""),
+          slot: String(hit.slotId ?? ""),
+        });
     }
     if (total == null || rows.length >= total) return rows;
     if (rows.length === before) break;

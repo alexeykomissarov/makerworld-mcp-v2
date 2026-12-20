@@ -2,8 +2,10 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storeToken } from "../../src/mw/auth.js";
+import { MakerWorldClient } from "../../src/mw/client.js";
+import { parseReport } from "../../src/mw/telemetry.js";
 import { ACCOUNT_TOOLS, CONFIRMED_TOOLS } from "../../src/tools/groups.js";
 import { TOKEN } from "../fixtures/account.js";
 import * as data from "../fixtures/data.js";
@@ -61,6 +63,7 @@ describe("account tools", () => {
       ["whoami", {}],
       ["list_my_library", {}],
       ["list_my_filaments", {}],
+      ["list_my_printers", {}],
       ["recommend_models", {}],
       ["download_model", { model: 40146 }],
       ["like_model", { model: 40146 }],
@@ -195,6 +198,130 @@ describe("recommend_models", () => {
         ],
       });
   };
+
+  it("distinguishes configured from installed hardware and checks AMS and nozzle together", async () => {
+    const s = await start(api(stock, models), {
+      env: { MW_PRINTER_PROFILE: JSON.stringify({ model: "A1", nozzles: [0.4, 0.2], ams_slots: 0 }) },
+    });
+    expect((await s.call("list_my_printers")).structured).toMatchObject({
+      cloud_count: 0,
+      printers: [
+        { source: "configured", installed_nozzles: [], available_nozzles_mm: [0.4, 0.2], ams: null },
+      ],
+    });
+    const args = { model_ids: [40146] };
+    expect((await s.call("recommend_models", args)).structured).toMatchObject({
+      matches: [{ profile_id: 4, nozzle_mm: 0.4, changes: 1 }],
+    });
+    for (const extra of [{ nozzle_mm: 0.2 }, { loaded_only: true }])
+      expect((await s.call("recommend_models", { ...args, ...extra })).structured?.matches).toEqual([]);
+  });
+  it("uses the matching printer's slot, bounds weight by the estimate and omits secrets", async () => {
+    const device = "privateSerial";
+    const a = api(({ path }) => {
+      if (path.endsWith("/bind"))
+        return json({
+          devices: [
+            { dev_id: device, dev_product_name: "A1", online: true, dev_access_code: "privateKey" },
+            { dev_id: "privateOther", dev_product_name: "P1S", online: false, nozzle_diameter: "0.2" },
+          ],
+        });
+      if (path === inventory)
+        return json({
+          hits: [
+            {
+              filamentType: "PLA",
+              color: "#FFFFFF",
+              netWeight: 200,
+              inPrinter: true,
+              devId: device,
+              amsId: 0,
+              slotId: 1,
+            },
+          ],
+        });
+    }, models);
+    const s = await start(a);
+    const mock = vi.spyOn(MakerWorldClient.prototype, "printerReports");
+    try {
+      const report = parseReport({
+        print: {
+          nozzle_diameter: "0.4",
+          ams: {
+            ams: [
+              {
+                id: 0,
+                tray: [{ id: 1, tray_color: "FFFFFFFF", tray_type: "PLA", tray_weight: 1000, remain: 10 }],
+              },
+            ],
+          },
+        },
+      })!;
+      mock.mockResolvedValue(new Map([[device, report]]));
+      const list = await s.call("list_my_printers");
+      expect(JSON.stringify(list)).not.toContain("private");
+      expect(list.structured).toMatchObject({
+        cloud_count: 2,
+        printers: [{ ams_slots: 1, nozzle_source: "report" }, { nozzle_source: "cloud" }],
+      });
+      const args = { model_ids: [40146], loaded_only: true };
+      const res = await s.call("recommend_models", args);
+      expect(JSON.stringify(res)).not.toContain("private");
+      expect(res.structured).toMatchObject({
+        matches: [
+          {
+            printer: "A1",
+            changes: 0,
+            assignments: [
+              { spool_number: 1, slot: "AMS 0/1", remaining_g: 100, weight_source: "slot_estimate" },
+            ],
+          },
+        ],
+      });
+      expect((await s.call("recommend_models", { ...args, printer: "P1S" })).structured?.matches).toEqual([]);
+      report.ams = [];
+      expect((await s.call("recommend_models", args)).structured?.matches).toEqual([]);
+      mock.mockRejectedValue(new Error("offline"));
+      expect((await s.call("recommend_models", args)).structured).toMatchObject({
+        matches: [{ printer: "A1", assignments: [{ remaining_g: 200 }] }],
+      });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+  it("can match a physical slot without a library record, but never invents grams", async () => {
+    const a = api(
+      ({ path }) =>
+        path.endsWith("/bind")
+          ? json({ devices: [{ dev_id: "device", dev_product_name: "A1", online: true }] })
+          : path === inventory
+            ? json({ hits: [] })
+            : undefined,
+      models,
+    );
+    const s = await start(a);
+    const mock = vi.spyOn(MakerWorldClient.prototype, "printerReports");
+    try {
+      const report = parseReport({
+        print: {
+          nozzle_diameter: 0.4,
+          vt_tray: { id: 254, tray_type: "PLA", tray_color: "ffffff", remain: 50, tray_weight: "500" },
+          ams: { ams: [] },
+        },
+      })!;
+      mock.mockResolvedValue(new Map([["device", report]]));
+      const args = { model_ids: [40146], loaded_only: true };
+      expect((await s.call("recommend_models", args)).structured).toMatchObject({
+        matches: [
+          { profile_id: 4, assignments: [{ spool_number: null, remaining_g: 250, slot: "External/254" }] },
+        ],
+      });
+      report.external[0]!.remaining_percent = null;
+      expect((await s.call("recommend_models", args)).structured?.matches).toEqual([]);
+    } finally {
+      mock.mockRestore();
+    }
+  });
   it("uses fresh stock and ranks complete profiles, honoring printer and AMS filters", async () => {
     const a = api(stock, models);
     const s = await start(a);
@@ -242,7 +369,7 @@ describe("recommend_models", () => {
     }
     const empty = await s.call("recommend_models", { material: "ABS" });
     expect(empty.structured?.matches).toEqual([]);
-    expect(a.calls).toHaveLength(1);
+    expect(a.calls.map((c) => c.path)).toEqual([inventory, "/iot-service/api/user/bind"]);
   });
   it("uses trending designs by default and rejects a profile above the chosen reserve", async () => {
     const a = api(stock, models);

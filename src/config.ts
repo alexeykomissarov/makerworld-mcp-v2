@@ -11,6 +11,7 @@ export interface Config {
   token?: string;
   baseUrl?: string;
   instructions?: string;
+  printerProfile?: string;
   /** Where download_model writes files. */
   downloadDir: string;
   /**
@@ -117,6 +118,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // `${user_config.…}`: a host that left an unset setting unreplaced. That is no token.
     token: unreplaced(env.MAKERWORLD_TOKEN),
     baseUrl: apiUrlEnv(env.MW_API_URL),
+    printerProfile: env.MW_PRINTER_PROFILE || undefined,
     instructions: env.MW_MCP_INSTRUCTIONS || undefined,
     downloadDir: resolve(expandHome(env.MW_DOWNLOAD_DIR) ?? join(homedir(), "Downloads", "makerworld")),
     uploadDirs: uploadDirsEnv(env.MW_UPLOAD_DIR),
