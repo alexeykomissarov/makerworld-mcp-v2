@@ -34,7 +34,14 @@ export const TOOL_GROUPS: ToolGroup[] = [
   {
     title: "Your account",
     emoji: "👤",
-    tools: ["whoami", "list_my_models", "list_my_library", "list_my_filaments", "download_model"],
+    tools: [
+      "whoami",
+      "list_my_models",
+      "list_my_library",
+      "list_my_filaments",
+      "recommend_models",
+      "download_model",
+    ],
     account: true,
   },
   {

@@ -16,6 +16,7 @@ import { registerLibraryTools } from "./tools/library.js";
 import { registerModelTools } from "./tools/models.js";
 import { conformOutput, outputSchemaFor } from "./tools/output.js";
 import { registerPublishTools } from "./tools/publish.js";
+import { registerRecommendations } from "./tools/recommendations.js";
 import { registerUserTools } from "./tools/users.js";
 import { parseModelId, type ToolEnv } from "./tools/util.js";
 
@@ -28,8 +29,8 @@ Workflow
 2. A model has model files (STL/STEP/3MF from the creator) and print profiles: sliced 3MF projects for one printer, uploaded by the creator or by other users. Compare profiles by rating, downloads, print time and filament; get_print_profile shows one in depth.
 3. Looking at a model: get_model with include_image.
 4. Licenses: name the license when a model is meant for more than personal printing. NC forbids commercial use, ND forbids remixes, 'Standard Digital File License' allows personal use only.
-
 5. For questions about the user’s own spools, call list_my_filaments. Treat weights and printer status as cloud records that may be stale.
+6. For signed-in model recommendations use recommend_models first. Use query for a topic, model_ids for specific designs. Report the chosen profile, spool colors, substitutions and grams. Each option assumes a separate print. If signed out, offer public search.
 
 Calls: MakerWorld limits requests per IP address. One well-filtered search beats many; page only when needed. After a rate-limit error, wait a minute.
 
@@ -117,6 +118,7 @@ export async function createServer(deps: ServerDeps, reqCtx: McpRequestContext):
     );
   }) as typeof server.registerTool;
 
+  registerRecommendations(env);
   registerFilamentTools(env);
   registerDiscoveryTools(env);
   registerModelTools(env);
@@ -190,7 +192,7 @@ function registerPrompts(server: McpServer) {
           role: "user",
           content: {
             type: "text",
-            text: `Find a MakerWorld model for: ${need}${printer ? `\nMy printer: ${printer}` : ""}\n\n1. search_models with two or three different wordings${printer ? " and the printer filter" : ""}; sort by downloads or likes when relevance returns noise.\n2. For the three best candidates call get_model (include_image: true) and compare print time, filament, license, rating of the print profiles and what list_comments says about print problems.\n3. Recommend one, say why, name its license and link it. Mention the runner-up.`,
+            text: `Find a MakerWorld model for: ${need}${printer ? `\nMy printer: ${printer}` : ""}\n\n1. If signed in, start with recommend_models to match the user's spools. Otherwise use search_models with two or three different wordings${printer ? " and the printer filter" : ""}; sort by downloads or likes when relevance returns noise.\n2. For the three best candidates call get_model (include_image: true) and compare print time, filament, license, rating of the print profiles and what list_comments says about print problems.\n3. Recommend one, say why, name its license and link it. Mention the runner-up.`,
           },
         },
       ],

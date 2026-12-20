@@ -15,7 +15,7 @@ import * as z from "zod/v4";
 
 const text = z.string().nullish();
 const count = z.number().nullish();
-const message = z.string().optional().describe("The result as text, with notes and next steps.");
+const message = z.string().optional().describe("Result, notes and next steps.");
 const anyObject = z.record(z.string(), z.unknown());
 
 const creator = z
@@ -95,6 +95,14 @@ export const OUTPUT_SHAPES = {
   whoami: { user: anyObject.optional(), account: anyObject.optional(), message },
   // The account lists return the same model objects as search_models; their fields are declared there.
   list_my_models: { ...accountPage, profiles: z.array(anyObject).optional() },
+  recommend_models: {
+    checked: count,
+    profiles: count,
+    reserve_percent: count,
+    next_offset: count,
+    matches: z.array(anyObject).optional(),
+    message,
+  },
   list_my_filaments: {
     ...page,
     spools: z

@@ -116,7 +116,7 @@ function findFilter(nodes: FilterNode[] | null | undefined, name: string): Filte
 }
 
 /** A printer's code (e.g. `N2S`) from its name (`A1`) as the site's search filter lists them. */
-async function resolvePrinter(c: MakerWorldClient, ref: string, signal: AbortSignal): Promise<string> {
+export async function resolvePrinter(c: MakerWorldClient, ref: string, signal: AbortSignal): Promise<string> {
   const options = findFilter((await c.searchConfig(signal)).filter?.design, "devModelNames")?.option ?? [];
   const wanted = fold(ref);
   const hit = options.find((o) => fold(o.displayName ?? "") === wanted || fold(o.value ?? "") === wanted);

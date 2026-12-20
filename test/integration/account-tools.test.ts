@@ -61,6 +61,7 @@ describe("account tools", () => {
       ["whoami", {}],
       ["list_my_library", {}],
       ["list_my_filaments", {}],
+      ["recommend_models", {}],
       ["download_model", { model: 40146 }],
       ["like_model", { model: 40146 }],
       ["post_comment", { model: 40146, text: "hi", user_confirmed: true }],
@@ -155,6 +156,100 @@ describe("list_my_models", () => {
 
     const profiles = await s.call("list_my_models", { kind: "print_profiles" });
     expect(profiles.structured?.profiles[0]).toMatchObject({ profile_id: 555 });
+  });
+});
+
+describe("recommend_models", () => {
+  const inventory = "/design-user-service/my/filament/v2";
+  const stock: Route = (r) =>
+    r.path === inventory
+      ? json({
+          hits: [
+            { filamentType: "PLA", color: "#FFFFFFFF", netWeight: 15, inPrinter: true, RFID: "hidden-tag" },
+          ],
+        })
+      : undefined;
+  const models: Route = ({ path }) => {
+    if (path === "/design-service/design/77")
+      return json({
+        id: 77,
+        title: "Alternative",
+        instances: [
+          data.instance(7, "Heavy", { weight: 100 }),
+          data.instance(8, "Close", { instanceFilaments: [{ type: "PLA", color: "#eeeeee", usedG: "12" }] }),
+        ],
+      });
+    if (path === "/design-service/design/40146")
+      return json({
+        id: 40146,
+        title: "Exact",
+        instances: [
+          data.instance(1, "Needs AMS", { needAms: true }),
+          data.instance(2, "Wrong printer", {
+            extention: { modelInfo: { compatibility: { devProductName: "P2S" } } },
+          }),
+          data.instance(3, "Wrong plastic", {
+            instanceFilaments: [{ type: "PETG", color: "#FFFFFF", usedG: "12" }],
+          }),
+          data.instance(4, "Suitable"),
+        ],
+      });
+  };
+  it("uses fresh stock and ranks complete profiles, honoring printer and AMS filters", async () => {
+    const a = api(stock, models);
+    const s = await start(a);
+    const res = await s.call("recommend_models", { query: "boat", printer: "A1", allow_ams: false });
+    expect(res.structured).toMatchObject({
+      checked: 2,
+      next_offset: 2,
+      reserve_percent: 10,
+      matches: [
+        {
+          model_id: 40146,
+          profile_id: 4,
+          color_match: "exact",
+          assignments: [{ required_g: 14, remaining_g: 15 }],
+        },
+        { model_id: 77, profile_id: 8, color_match: "close" },
+      ],
+    });
+    expect(res.text).toContain("#profileId-4");
+    expect(JSON.stringify(res)).not.toContain("hidden-tag");
+    expect(a.calls.find((c) => c.path.endsWith("design2"))?.query.get("devModelNames")).toBe("N2S");
+    expect(changes(a)).toHaveLength(0);
+    const strict = await s.call("recommend_models", { model_ids: [77, 40146], color_mode: "exact" });
+    expect(strict.structured?.matches.map((m: { model_id: number }) => m.model_id)).toEqual([40146]);
+    expect(a.calls.filter((c) => c.path === inventory)).toHaveLength(2);
+  });
+  it("can check a shortlist without a search and skips a missing model", async () => {
+    const a = api(stock, models, ({ path }) =>
+      path.endsWith("/999") ? json({ error: "gone" }, 404) : undefined,
+    );
+    const s = await start(a);
+    const res = await s.call("recommend_models", {
+      model_ids: [999, 77, 77],
+      printer: "P1S",
+      loaded_only: true,
+    });
+    expect(res.structured).toMatchObject({ checked: 1, unavailable: 1, matches: [{ profile_id: 8 }] });
+    expect(a.calls.some((c) => c.path.startsWith("/search-service/"))).toBe(false);
+  });
+  it("does not search with invalid input or empty stock", async () => {
+    const a = api(stock);
+    const s = await start(a);
+    for (const args of [{ query: "a", model_ids: [1] }, { reserve_percent: -1 }, { limit: 11 }]) {
+      expect((await s.call("recommend_models", args)).isError).toBe(true);
+    }
+    const empty = await s.call("recommend_models", { material: "ABS" });
+    expect(empty.structured?.matches).toEqual([]);
+    expect(a.calls).toHaveLength(1);
+  });
+  it("uses trending designs by default and rejects a profile above the chosen reserve", async () => {
+    const a = api(stock, models);
+    const s = await start(a);
+    const result = await s.call("recommend_models", { reserve_percent: 30 });
+    expect(result.structured).toMatchObject({ checked: 2, matches: [] });
+    expect(a.calls.find((c) => c.path.endsWith("design2"))?.query.get("orderBy")).toBe("hotScore");
   });
 });
 

@@ -36,10 +36,12 @@ function summary(s: z.infer<typeof spool>) {
   };
 }
 
+export type Spool = ReturnType<typeof summary>;
+
 // The cloud can ignore limit/offset and return the entire inventory without a total.
 // Only request another page if the service explicitly reports more rows.
-async function readInventory(client: MakerWorldClient, signal: AbortSignal) {
-  const rows: ReturnType<typeof summary>[] = [];
+export async function readInventory(client: MakerWorldClient, signal: AbortSignal) {
+  const rows: Spool[] = [];
   const seen = new Set<string>();
   for (let page = 0; page < 20; page++) {
     const result = inventoryResponse.safeParse(await client.myFilaments(rows.length, signal));
